@@ -1,0 +1,1481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Evidence-Grounded CXR Report Generation — Research Dashboard</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    :root {
+      --bg-base: #ffffff;
+      --bg-sidebar: #ffffff;
+      --bg-card: #f8fafc;
+      --border-card: #cbd5e1;
+      --active-accent: #0891b2;
+    }
+
+    html, body {
+      background-color: var(--bg-base);
+      color: #0f172a;
+      font-family: 'Inter', system-ui, sans-serif;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+    }
+
+    /* Clean light scrollbars for main workspace */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+
+    /* Distinct cool-slate cards on pure white base */
+    .dash-card {
+      background-color: #f8fafc;
+      border: 1px solid #cbd5e1;
+      box-shadow: 0 4px 16px -4px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+
+    /* Sidebar navigation button base & hover states */
+    .nav-item {
+      position: relative;
+      border-left: 4px solid transparent;
+      transition: all 0.2s ease;
+    }
+    .nav-item:hover {
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+
+    /* Distinct pastel-tinted active states on pure white sidebar */
+    .nav-item.active[data-accent="cyan"] {
+      border-left-color: #0891b2;
+      background-color: #ecfeff;
+      color: #0e7490;
+      font-weight: 600;
+    }
+    .nav-item.active[data-accent="blue"] {
+      border-left-color: #2563eb;
+      background-color: #eff6ff;
+      color: #1d4ed8;
+      font-weight: 600;
+    }
+    .nav-item.active[data-accent="amber"] {
+      border-left-color: #d97706;
+      background-color: #fffbeb;
+      color: #b45309;
+      font-weight: 600;
+    }
+    .nav-item.active[data-accent="emerald"] {
+      border-left-color: #059669;
+      background-color: #ecfdf5;
+      color: #047857;
+      font-weight: 600;
+    }
+    .nav-item.active[data-accent="purple"] {
+      border-left-color: #7c3aed;
+      background-color: #f5f3ff;
+      color: #6d28d9;
+      font-weight: 600;
+    }
+
+    /* Tab panel fade-in */
+    .tab-panel {
+      display: none;
+      animation: panelReveal 0.22s ease-out;
+    }
+    .tab-panel.active {
+      display: block;
+    }
+    @keyframes panelReveal {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Dynamic top accent strip */
+    #topAccentStrip {
+      height: 4px;
+      width: 100%;
+      background: linear-gradient(90deg, var(--active-accent) 0%, #e2e8f0 100%);
+      transition: background 0.25s ease;
+    }
+
+    /* Custom range slider */
+    input[type="range"].sim-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 8px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #8b5cf6 0%, #06b6d4 50%, #f43f5e 100%);
+      outline: none;
+    }
+    input[type="range"].sim-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 3px solid #7c3aed;
+      cursor: pointer;
+      box-shadow: 0 2px 10px rgba(124, 58, 237, 0.45);
+      transition: transform 0.15s ease;
+    }
+    input[type="range"].sim-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-white text-slate-900 antialiased selection:bg-cyan-100 selection:text-cyan-900">
+
+  <!-- Mobile Sidebar Backdrop -->
+  <div id="mobileBackdrop" class="fixed inset-0 z-40 bg-slate-900/60 backdrop-blur-sm hidden lg:hidden" aria-hidden="true"></div>
+
+  <!-- Full-Viewport Flex Shell -->
+  <div class="flex min-h-screen w-full">
+
+    <!-- ==================== LEFT VERTICAL SIDEBAR (260px, PURE WHITE) ==================== -->
+    <aside
+      id="sidebar"
+      class="fixed lg:sticky top-0 left-0 z-50 h-screen w-[260px] shrink-0 bg-white text-slate-900 border-r border-slate-200 flex flex-col justify-between transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-in-out shadow-[2px_0_12px_rgba(15,23,42,0.04)]"
+    >
+      <!-- Top Section: Brand + Navigation -->
+      <div class="flex flex-col flex-1 overflow-y-auto">
+        <!-- Brand Header -->
+        <div class="p-5 border-b border-slate-200">
+          <div class="flex items-center justify-between gap-2 mb-2.5">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#ecfeff] text-[#0e7490] border border-[#a5f3fc]">
+              <span class="w-1.5 h-1.5 rounded-full bg-[#0891b2] animate-pulse"></span>
+              Medical AI Research
+            </span>
+            <button id="closeSidebarBtn" class="lg:hidden p-1 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100" aria-label="Close sidebar">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+          </div>
+          <h1 class="text-sm font-bold text-slate-900 leading-snug tracking-tight">
+            Evidence-Grounded CXR Report Generation
+          </h1>
+          <div class="mt-2 inline-block px-2 py-1 rounded-lg bg-slate-50 border border-slate-200 text-[10px] text-slate-600 font-mono leading-relaxed">
+            VinDr-CXR &bull; CheXmask &bull; ResNet18 &bull; Qwen2-VL-2B
+          </div>
+        </div>
+
+        <!-- Vertical Section Tabs -->
+        <div class="py-4 px-2.5 space-y-1.5" role="tablist" aria-label="Dashboard Sections">
+          <div class="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-widest text-slate-400">
+            Research Sections
+          </div>
+
+          <!-- Tab 1: Overview & Pipeline (Cyan) -->
+          <button
+            data-tab="tab-overview"
+            data-accent="cyan"
+            data-hex="#0891b2"
+            data-title="Overview & Pipeline"
+            data-subtitle="End-to-end 7-stage visual grounding architecture & verification gates"
+            class="nav-item active w-full flex items-center gap-3 px-3 py-3 rounded-xl text-left text-sm font-medium text-slate-600"
+          >
+            <span class="w-6 h-6 rounded-lg bg-cyan-50 border border-cyan-200 text-cyan-700 font-mono text-xs font-bold flex items-center justify-center shrink-0">01</span>
+            <svg class="w-4 h-4 shrink-0 text-cyan-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
+            <span class="truncate">Overview &amp; Pipeline</span>
+          </button>
+
+          <!-- Tab 2: Dataset & Detection (Blue) -->
+          <button
+            data-tab="tab-dataset"
+            data-accent="blue"
+            data-hex="#2563eb"
+            data-title="Dataset & Detection (ResNet18)"
+            data-subtitle="VinDr-CXR 500-image subset distribution & ResNet18 validation metrics"
+            class="nav-item w-full flex items-center gap-3 px-3 py-3 rounded-xl text-left text-sm font-medium text-slate-600"
+          >
+            <span class="w-6 h-6 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 font-mono text-xs font-bold flex items-center justify-center shrink-0">02</span>
+            <svg class="w-4 h-4 shrink-0 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+            <span class="truncate">Dataset &amp; Detection</span>
+          </button>
+
+          <!-- Tab 3: Visual Grounding & Verification (Amber) -->
+          <button
+            data-tab="tab-grounding"
+            data-accent="amber"
+            data-hex="#d97706"
+            data-title="Visual Grounding & Verification"
+            data-subtitle="Layer4 Grad-CAM threshold sensitivity & 20-case verification explorer"
+            class="nav-item w-full flex items-center gap-3 px-3 py-3 rounded-xl text-left text-sm font-medium text-slate-600"
+          >
+            <span class="w-6 h-6 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 font-mono text-xs font-bold flex items-center justify-center shrink-0">03</span>
+            <svg class="w-4 h-4 shrink-0 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+            <span class="truncate">Visual Grounding</span>
+          </button>
+
+          <!-- Tab 4: VLM Report Evaluation (Emerald) -->
+          <button
+            data-tab="tab-vlm"
+            data-accent="emerald"
+            data-hex="#059669"
+            data-title="VLM Report Evaluation"
+            data-subtitle="Qwen2-VL-2B-Instruct hallucination reduction & per-image claim audit"
+            class="nav-item w-full flex items-center gap-3 px-3 py-3 rounded-xl text-left text-sm font-medium text-slate-600"
+          >
+            <span class="w-6 h-6 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 font-mono text-xs font-bold flex items-center justify-center shrink-0">04</span>
+            <svg class="w-4 h-4 shrink-0 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            <span class="truncate">VLM Evaluation</span>
+          </button>
+
+          <!-- Tab 5: Case Study & Report Inspector (Purple) -->
+          <button
+            data-tab="tab-casestudy"
+            data-accent="purple"
+            data-hex="#7c3aed"
+            data-title="Case Study & Report Inspector"
+            data-subtitle="Interactive Grad-CAM threshold simulator & 3-mode report comparison"
+            class="nav-item w-full flex items-center gap-3 px-3 py-3 rounded-xl text-left text-sm font-medium text-slate-600"
+          >
+            <span class="w-6 h-6 rounded-lg bg-purple-50 border border-purple-200 text-purple-700 font-mono text-xs font-bold flex items-center justify-center shrink-0">05</span>
+            <svg class="w-4 h-4 shrink-0 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"/></svg>
+            <span class="truncate">Case Study &amp; Inspector</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Bottom Section: Team Member Chips -->
+      <div class="p-4 border-t border-slate-200 bg-slate-50/60">
+        <div class="text-[10px] font-semibold uppercase tracking-widest text-slate-400 mb-2.5">
+          Research Team
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+          <span class="px-2.5 py-1 rounded-full text-[11px] font-medium bg-slate-100 text-slate-700 border border-slate-300">Yashika Sharma</span>
+          <span class="px-2.5 py-1 rounded-full text-[11px] font-medium bg-slate-100 text-slate-700 border border-slate-300">Saloni Agarwal</span>
+          <span class="px-2.5 py-1 rounded-full text-[11px] font-medium bg-slate-100 text-slate-700 border border-slate-300">Nandni Goel</span>
+          <span class="px-2.5 py-1 rounded-full text-[11px] font-medium bg-slate-100 text-slate-700 border border-slate-300">Ujala Patel</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ==================== FULL-WIDTH WHITE MAIN WORKSPACE ==================== -->
+    <div class="flex-1 flex flex-col min-w-0 w-full max-w-none bg-white">
+
+      <!-- Sticky Top Header with Dynamic Accent Strip -->
+      <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200">
+        <div id="topAccentStrip"></div>
+        <div class="w-full px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between gap-4">
+          <div class="flex items-center gap-3 min-w-0">
+            <!-- Mobile Hamburger -->
+            <button id="openSidebarBtn" class="lg:hidden p-2 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 hover:bg-slate-200" aria-label="Open navigation">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+            </button>
+            <div class="min-w-0">
+              <div class="flex items-center gap-2.5">
+                <h2 id="headerTabTitle" class="text-base sm:text-lg font-bold text-slate-900 truncate">Overview &amp; Pipeline</h2>
+                <span id="headerAccentBadge" class="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-cyan-50 text-cyan-700 border border-cyan-200">
+                  SECTION 01
+                </span>
+              </div>
+              <p id="headerTabSubtitle" class="text-xs text-slate-500 truncate mt-0.5">
+                End-to-end 7-stage visual grounding architecture &amp; verification gates
+              </p>
+            </div>
+          </div>
+
+          <div class="hidden xl:flex items-center gap-2 shrink-0">
+            <span class="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono text-slate-600">
+              Evidence-Grounded Chest X-Ray Report Generation
+            </span>
+          </div>
+        </div>
+      </header>
+
+      <!-- Full-Width Content Container on Pure White Base -->
+      <main class="flex-1 w-full max-w-none px-4 sm:px-6 lg:px-8 py-6 space-y-6 bg-white">
+
+        <!-- =================================================================== -->
+        <!-- TAB 1: OVERVIEW & PIPELINE (CYAN)                                   -->
+        <!-- =================================================================== -->
+        <section id="tab-overview" class="tab-panel active space-y-6">
+          <!-- Full-Width 5-Column KPI Row -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
+            <!-- KPI 1: Cyan -->
+            <div class="dash-card rounded-2xl p-5 border-t-4 border-t-cyan-500 flex flex-col justify-between">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">VinDr-CXR + CheXmask</span>
+                <span class="w-2.5 h-2.5 rounded-full bg-cyan-500"></span>
+              </div>
+              <div class="my-3">
+                <div class="text-3xl font-bold text-slate-900 font-mono">14,930</div>
+                <div class="text-xs font-semibold text-cyan-700 mt-1">Reliable Images (99.53%)</div>
+              </div>
+              <p class="text-xs text-slate-600 leading-relaxed">
+                Dice RCA &ge; 0.70 pass rate out of 15,000 DICOM studies.
+              </p>
+            </div>
+
+            <!-- KPI 2: Blue -->
+            <div class="dash-card rounded-2xl p-5 border-t-4 border-t-blue-500 flex flex-col justify-between">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Experimental Subset</span>
+                <span class="w-2.5 h-2.5 rounded-full bg-blue-500"></span>
+              </div>
+              <div class="my-3">
+                <div class="text-3xl font-bold text-slate-900 font-mono">500</div>
+                <div class="text-xs font-semibold text-blue-700 mt-1">400 Train / 50 Val / 50 Test</div>
+              </div>
+              <p class="text-xs text-slate-600 leading-relaxed">
+                15 thoracic classes with strict zero patient/image leakage.
+              </p>
+            </div>
+
+            <!-- KPI 3: Amber -->
+            <div class="dash-card rounded-2xl p-5 border-t-4 border-t-amber-500 flex flex-col justify-between">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Grounding Verification</span>
+                <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+              </div>
+              <div class="my-3">
+                <div class="text-3xl font-bold text-slate-900 font-mono">20 Cases</div>
+                <div class="text-xs font-semibold text-amber-700 mt-1">3 Sup &bull; 14 Unc &bull; 3 Unsup</div>
+              </div>
+              <p class="text-xs text-slate-600 leading-relaxed">
+                Candidate cases evaluated at Grad-CAM threshold 0.30.
+              </p>
+            </div>
+
+            <!-- KPI 4: Emerald -->
+            <div class="dash-card rounded-2xl p-5 border-t-4 border-t-emerald-500 flex flex-col justify-between">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Unverified Claim Drop</span>
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+              </div>
+              <div class="my-3">
+                <div class="text-3xl font-bold text-emerald-600 font-mono">-68.0%</div>
+                <div class="text-xs font-semibold text-emerald-700 mt-1">2.5 &rarr; 0.8 Mean Unverified</div>
+              </div>
+              <p class="text-xs text-slate-600 leading-relaxed">
+                Mean unverified findings drop for Grounded VLM vs Baseline.
+              </p>
+            </div>
+
+            <!-- KPI 5: Purple -->
+            <div class="dash-card rounded-2xl p-5 border-t-4 border-t-purple-500 flex flex-col justify-between">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Zero-Hallucination Rate</span>
+                <span class="w-2.5 h-2.5 rounded-full bg-purple-500"></span>
+              </div>
+              <div class="my-3">
+                <div class="text-3xl font-bold text-purple-600 font-mono">40.0%</div>
+                <div class="text-xs font-semibold text-purple-700 mt-1">4/10 vs 0% Baseline</div>
+              </div>
+              <p class="text-xs text-slate-600 leading-relaxed">
+                Images with 0 unverified findings in Grounded VLM reports.
+              </p>
+            </div>
+          </div>
+
+          <!-- Full-Width 7-Stage Evidence-Grounded Pipeline -->
+          <div class="dash-card rounded-2xl p-6">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-5">
+              <div>
+                <h3 class="text-base font-bold text-slate-900">7-Stage Evidence-Grounded Pipeline</h3>
+                <p class="text-xs text-slate-500 mt-0.5">Complete workflow from DICOM exploration to constrained VLM report auditing</p>
+              </div>
+              <span class="text-xs font-mono text-cyan-700 bg-cyan-50 border border-cyan-200 px-3 py-1 rounded-full self-start sm:self-auto">
+                Stages 01 &ndash; 07 &bull; All Completed
+              </span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3.5">
+              <!-- Stage 01 -->
+              <div class="rounded-xl bg-white border border-slate-200 border-t-2 border-t-cyan-500 hover:shadow-md p-4 flex flex-col justify-between transition-shadow">
+                <div>
+                  <div class="flex items-center justify-between mb-2.5">
+                    <span class="px-2 py-0.5 rounded-md text-xs font-mono font-bold bg-cyan-50 text-cyan-700 border border-cyan-200">01</span>
+                    <span class="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">Completed</span>
+                  </div>
+                  <h4 class="text-sm font-semibold text-slate-900 mb-1.5">Data Exploration</h4>
+                  <p class="text-xs text-slate-600 leading-relaxed">67,914 VinDr-CXR rows, 15,000 DICOMs, 17 radiologists.</p>
+                </div>
+              </div>
+
+              <!-- Stage 02 -->
+              <div class="rounded-xl bg-white border border-slate-200 border-t-2 border-t-cyan-500 hover:shadow-md p-4 flex flex-col justify-between transition-shadow">
+                <div>
+                  <div class="flex items-center justify-between mb-2.5">
+                    <span class="px-2 py-0.5 rounded-md text-xs font-mono font-bold bg-cyan-50 text-cyan-700 border border-cyan-200">02</span>
+                    <span class="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">Completed</span>
+                  </div>
+                  <h4 class="text-sm font-semibold text-slate-900 mb-1.5">Preprocessing</h4>
+                  <p class="text-xs text-slate-600 leading-relaxed">uint16 normalization, 1024&times;1024 resize, <code class="text-cyan-700 font-semibold">train_meta.csv</code> bbox scaling.</p>
+                </div>
+              </div>
+
+              <!-- Stage 03 -->
+              <div class="rounded-xl bg-white border border-slate-200 border-t-2 border-t-blue-500 hover:shadow-md p-4 flex flex-col justify-between transition-shadow">
+                <div>
+                  <div class="flex items-center justify-between mb-2.5">
+                    <span class="px-2 py-0.5 rounded-md text-xs font-mono font-bold bg-blue-50 text-blue-700 border border-blue-200">03</span>
+                    <span class="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">Completed</span>
+                  </div>
+                  <h4 class="text-sm font-semibold text-slate-900 mb-1.5">Anatomical Support</h4>
+                  <p class="text-xs text-slate-600 leading-relaxed">CheXmask RLE lung &amp; heart masks, Dice RCA &ge; 0.70.</p>
+                </div>
+              </div>
+
+              <!-- Stage 04 -->
+              <div class="rounded-xl bg-white border border-slate-200 border-t-2 border-t-blue-500 hover:shadow-md p-4 flex flex-col justify-between transition-shadow">
+                <div>
+                  <div class="flex items-center justify-between mb-2.5">
+                    <span class="px-2 py-0.5 rounded-md text-xs font-mono font-bold bg-blue-50 text-blue-700 border border-blue-200">04</span>
+                    <span class="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">Completed</span>
+                  </div>
+                  <h4 class="text-sm font-semibold text-slate-900 mb-1.5">Finding Detection</h4>
+                  <p class="text-xs text-slate-600 leading-relaxed">ResNet18, 15 classes, BCEWithLogitsLoss + <code class="text-blue-700 font-semibold">pos_weight</code>.</p>
+                </div>
+              </div>
+
+              <!-- Stage 05 -->
+              <div class="rounded-xl bg-white border border-slate-200 border-t-2 border-t-amber-500 hover:shadow-md p-4 flex flex-col justify-between transition-shadow">
+                <div>
+                  <div class="flex items-center justify-between mb-2.5">
+                    <span class="px-2 py-0.5 rounded-md text-xs font-mono font-bold bg-amber-50 text-amber-700 border border-amber-200">05</span>
+                    <span class="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">Completed</span>
+                  </div>
+                  <h4 class="text-sm font-semibold text-slate-900 mb-1.5">Visual Grounding</h4>
+                  <p class="text-xs text-slate-600 leading-relaxed">Layer4 Grad-CAM upsampled to 1024&times;1024 resolution.</p>
+                </div>
+              </div>
+
+              <!-- Stage 06 -->
+              <div class="rounded-xl bg-white border border-slate-200 border-t-2 border-t-amber-500 hover:shadow-md p-4 flex flex-col justify-between transition-shadow">
+                <div>
+                  <div class="flex items-center justify-between mb-2.5">
+                    <span class="px-2 py-0.5 rounded-md text-xs font-mono font-bold bg-amber-50 text-amber-700 border border-amber-200">06</span>
+                    <span class="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">Completed</span>
+                  </div>
+                  <h4 class="text-sm font-semibold text-slate-900 mb-1.5">Finding Verification</h4>
+                  <p class="text-xs text-slate-600 leading-relaxed">Evidence Coverage, BBox Coverage, IoU vs radiologist boxes.</p>
+                </div>
+              </div>
+
+              <!-- Stage 07 -->
+              <div class="rounded-xl bg-white border border-emerald-300 border-t-2 border-t-emerald-500 hover:shadow-md p-4 flex flex-col justify-between transition-shadow">
+                <div>
+                  <div class="flex items-center justify-between mb-2.5">
+                    <span class="px-2 py-0.5 rounded-md text-xs font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">07</span>
+                    <span class="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">Completed</span>
+                  </div>
+                  <h4 class="text-sm font-semibold text-slate-900 mb-1.5">VLM Report &amp; Audit</h4>
+                  <p class="text-xs text-slate-600 leading-relaxed">Qwen2-VL-2B-Instruct constrained generation &amp; claim audit.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Full-Width 2-Column Row: Verification Gate Criteria & Technical Specifications -->
+          <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+            <!-- Verification Gate Criteria -->
+            <div class="dash-card rounded-2xl p-6">
+              <div class="flex items-center justify-between mb-4">
+                <h3 class="text-base font-bold text-slate-900">Verification Gate Criteria</h3>
+                <span class="text-xs font-mono px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 font-semibold">Threshold = 0.30</span>
+              </div>
+              <div class="overflow-x-auto bg-white rounded-xl border border-slate-200">
+                <table class="w-full text-left border-collapse">
+                  <thead>
+                    <tr class="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
+                      <th class="py-2.5 px-4 font-semibold">Status</th>
+                      <th class="py-2.5 px-3 font-semibold">Count (%)</th>
+                      <th class="py-2.5 px-4 font-semibold">Decision Rule</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-200 text-sm">
+                    <tr>
+                      <td class="py-3.5 px-4">
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Supported</span>
+                      </td>
+                      <td class="py-3.5 px-3 font-mono font-semibold text-slate-800 whitespace-nowrap">3 (15%)</td>
+                      <td class="py-3.5 px-4 text-xs text-slate-700 font-mono">
+                        Prob &ge; 0.60, Evidence Cov &ge; 0.10, BBox Cov &ge; 0.30, IoU &ge; 0.05
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="py-3.5 px-4">
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">Uncertain</span>
+                      </td>
+                      <td class="py-3.5 px-3 font-mono font-semibold text-slate-800 whitespace-nowrap">14 (70%)</td>
+                      <td class="py-3.5 px-4 text-xs text-slate-700">
+                        <span class="font-mono font-semibold text-amber-700">Prob &ge; 0.40</span> (does not meet all spatial evidence thresholds)
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="py-3.5 px-4">
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">Unsupported</span>
+                      </td>
+                      <td class="py-3.5 px-3 font-mono font-semibold text-slate-800 whitespace-nowrap">3 (15%)</td>
+                      <td class="py-3.5 px-4 text-xs text-slate-700">
+                        <span class="font-mono font-semibold text-rose-700">Model Probability &lt; 0.40</span> (rejected from grounded report)
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Environment & Technical Specifications -->
+            <div class="dash-card rounded-2xl p-6">
+              <div class="flex items-center justify-between mb-4">
+                <h3 class="text-base font-bold text-slate-900">Environment &amp; Technical Specifications</h3>
+                <span class="text-xs font-mono px-2.5 py-1 rounded-lg bg-cyan-50 text-cyan-700 border border-cyan-200 font-semibold">Runtime &amp; Models</span>
+              </div>
+              <div class="overflow-x-auto bg-white rounded-xl border border-slate-200">
+                <table class="w-full text-left border-collapse">
+                  <tbody class="divide-y divide-slate-200 text-xs sm:text-sm">
+                    <tr>
+                      <td class="py-2.5 px-4 text-xs font-semibold uppercase text-slate-500 bg-slate-50 w-36">Compute</td>
+                      <td class="py-2.5 px-4 text-slate-800 font-medium">Google Colab Tesla T4 GPU</td>
+                    </tr>
+                    <tr>
+                      <td class="py-2.5 px-4 text-xs font-semibold uppercase text-slate-500 bg-slate-50">Framework</td>
+                      <td class="py-2.5 px-4 font-mono text-cyan-700 font-medium">PyTorch 2.11.0+cu130, Torchvision 0.26.0+cu130</td>
+                    </tr>
+                    <tr>
+                      <td class="py-2.5 px-4 text-xs font-semibold uppercase text-slate-500 bg-slate-50">Detector</td>
+                      <td class="py-2.5 px-4 text-slate-800">ResNet18 (224&times;224, Adam <span class="font-mono text-blue-700 font-semibold">lr=1e-4</span>, Train Loss <span class="font-mono text-blue-700 font-semibold">1.2972</span>, Val Loss <span class="font-mono text-blue-700 font-semibold">1.1679</span>, Macro F1 <span class="font-mono text-amber-700 font-semibold">0.1532</span>)</td>
+                    </tr>
+                    <tr>
+                      <td class="py-2.5 px-4 text-xs font-semibold uppercase text-slate-500 bg-slate-50">Grad-CAM Layer</td>
+                      <td class="py-2.5 px-4 font-mono text-amber-700 font-medium">model.layer4[-1] (7&times;7 &rarr; 1024&times;1024)</td>
+                    </tr>
+                    <tr>
+                      <td class="py-2.5 px-4 text-xs font-semibold uppercase text-slate-500 bg-slate-50">VLM Model</td>
+                      <td class="py-2.5 px-4 font-mono text-emerald-700 font-medium">Qwen/Qwen2-VL-2B-Instruct (float16, 30 reports / 10 images)</td>
+                    </tr>
+                    <tr>
+                      <td class="py-2.5 px-4 text-xs font-semibold uppercase text-slate-500 bg-slate-50">Splits (500)</td>
+                      <td class="py-2.5 px-4 font-mono text-purple-700 font-medium">400 Train (80%), 50 Val (10%), 50 Test (10%)</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- =================================================================== -->
+        <!-- TAB 2: DATASET & DETECTION (BLUE)                                   -->
+        <!-- =================================================================== -->
+        <section id="tab-dataset" class="tab-panel space-y-6">
+          <!-- Full-Width 2-Column Charts Row -->
+          <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+            <div class="dash-card rounded-2xl p-6 border-t-4 border-t-blue-500">
+              <div class="mb-4">
+                <h3 class="text-base font-bold text-slate-900">500-Image Subset Majority-Vote Class Distribution</h3>
+                <p class="text-xs text-slate-500 mt-0.5">Positive majority-vote image counts across all 15 VinDr-CXR classes</p>
+              </div>
+              <div class="relative h-[360px] w-full bg-white rounded-xl border border-slate-200 p-3">
+                <canvas id="chartClassDist"></canvas>
+              </div>
+            </div>
+
+            <div class="dash-card rounded-2xl p-6 border-t-4 border-t-blue-500">
+              <div class="mb-4">
+                <h3 class="text-base font-bold text-slate-900">ResNet18 Validation Performance by Active Class</h3>
+                <p class="text-xs text-slate-500 mt-0.5">Precision, Recall, and F1-Score for validation classes with F1 &gt; 0</p>
+              </div>
+              <div class="relative h-[360px] w-full bg-white rounded-xl border border-slate-200 p-3">
+                <canvas id="chartResnetMetrics"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <!-- Full-Width 15-Class Data Table -->
+          <div class="dash-card rounded-2xl p-6">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+              <div>
+                <h3 class="text-base font-bold text-slate-900">Full 15-Class Dataset &amp; ResNet18 Performance Table</h3>
+                <p class="text-xs text-slate-500 mt-0.5">VinDr-CXR full dataset rows, 500-image subset counts, BCE pos_weight, and validation metrics</p>
+              </div>
+              <span class="text-xs font-mono text-blue-700 bg-blue-50 border border-blue-200 px-3 py-1 rounded-full font-semibold self-start sm:self-auto">
+                Validation Macro F1: 0.1532
+              </span>
+            </div>
+            <div class="overflow-x-auto bg-white rounded-xl border border-slate-200">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
+                    <th class="py-3 px-3 font-semibold text-center">Class ID</th>
+                    <th class="py-3 px-3 font-semibold">Finding Label</th>
+                    <th class="py-3 px-3 font-semibold text-right">Full VinDr Rows</th>
+                    <th class="py-3 px-3 font-semibold text-right">500-Subset Rows</th>
+                    <th class="py-3 px-3 font-semibold text-right">Majority-Vote Imgs</th>
+                    <th class="py-3 px-3 font-semibold text-right">Pos Weight</th>
+                    <th class="py-3 px-3 font-semibold text-right">Val Precision</th>
+                    <th class="py-3 px-3 font-semibold text-right">Val Recall</th>
+                    <th class="py-3 px-3 font-semibold text-right">Val F1</th>
+                    <th class="py-3 px-4 font-semibold text-right">Val Support</th>
+                  </tr>
+                </thead>
+                <tbody id="datasetTableBody" class="divide-y divide-slate-200 text-xs sm:text-sm font-mono">
+                  <!-- Populated via JS -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- =================================================================== -->
+        <!-- TAB 3: VISUAL GROUNDING & VERIFICATION (AMBER)                      -->
+        <!-- =================================================================== -->
+        <section id="tab-grounding" class="tab-panel space-y-6">
+          <!-- Full-Width 2-Column Row -->
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+            <!-- Line Chart -->
+            <div class="dash-card rounded-2xl p-6 xl:col-span-7 border-t-4 border-t-amber-500">
+              <div class="mb-4">
+                <h3 class="text-base font-bold text-slate-900">Multi-Image Grad-CAM Threshold Sensitivity (n=20)</h3>
+                <p class="text-xs text-slate-500 mt-0.5">Mean BBox Coverage, Mean Evidence Coverage, and Mean IoU across thresholds 0.3 &ndash; 0.8</p>
+              </div>
+              <div class="relative h-[320px] w-full bg-white rounded-xl border border-slate-200 p-3">
+                <canvas id="chartThresholdSensitivity"></canvas>
+              </div>
+            </div>
+
+            <!-- Threshold Experiment Summary Table -->
+            <div class="dash-card rounded-2xl p-6 xl:col-span-5 border-t-4 border-t-amber-500 flex flex-col justify-between">
+              <div>
+                <div class="mb-4">
+                  <h3 class="text-base font-bold text-slate-900">Threshold Experiment Summary</h3>
+                  <p class="text-xs text-slate-500 mt-0.5">Aggregated spatial metrics across 20 candidate images</p>
+                </div>
+                <div class="overflow-x-auto bg-white rounded-xl border border-slate-200">
+                  <table class="w-full text-left border-collapse">
+                    <thead>
+                      <tr class="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
+                        <th class="py-2.5 px-3 font-semibold">Thresh</th>
+                        <th class="py-2.5 px-2 font-semibold text-center">Imgs</th>
+                        <th class="py-2.5 px-2 font-semibold text-right">Prob</th>
+                        <th class="py-2.5 px-2 font-semibold text-right">EvCov</th>
+                        <th class="py-2.5 px-2 font-semibold text-right">BBoxCov</th>
+                        <th class="py-2.5 px-3 font-semibold text-right">IoU</th>
+                      </tr>
+                    </thead>
+                    <tbody id="thresholdTableBody" class="divide-y divide-slate-200 text-xs sm:text-sm font-mono">
+                      <!-- Populated via JS -->
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+              <div class="mt-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                <strong>Optimal Operating Point:</strong> Threshold <span class="font-mono font-bold">0.30</span> achieves the highest BBox Coverage (0.1996) and IoU (0.0436).
+              </div>
+            </div>
+          </div>
+
+          <!-- Full-Width 20-Image Preliminary Finding Verification Explorer -->
+          <div class="dash-card rounded-2xl p-6">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-5">
+              <div>
+                <h3 class="text-base font-bold text-slate-900">20-Image Preliminary Finding Verification Explorer (Threshold = 0.30)</h3>
+                <p class="text-xs text-slate-500 mt-0.5">Filter by verification gate status or search by Image ID / thoracic finding</p>
+              </div>
+
+              <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                <!-- Live Search Input -->
+                <input
+                  type="text"
+                  id="verifSearchInput"
+                  placeholder="Search Image ID or finding..."
+                  class="w-full sm:w-64 px-3.5 py-2 text-xs sm:text-sm rounded-xl bg-white border border-slate-300 text-slate-900 placeholder-slate-400 focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 transition-all"
+                />
+
+                <!-- Status Dropdown Filter -->
+                <select
+                  id="verifStatusSelect"
+                  class="px-3.5 py-2 text-xs sm:text-sm rounded-xl bg-white border border-slate-300 text-slate-900 focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 transition-all cursor-pointer"
+                >
+                  <option value="All">Status: All (20)</option>
+                  <option value="Supported">Supported (3)</option>
+                  <option value="Uncertain">Uncertain (14)</option>
+                  <option value="Unsupported">Unsupported (3)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="overflow-x-auto bg-white rounded-xl border border-slate-200">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
+                    <th class="py-3 px-4 font-semibold">Image ID</th>
+                    <th class="py-3 px-3 font-semibold">Target Finding</th>
+                    <th class="py-3 px-3 font-semibold text-right">Prob</th>
+                    <th class="py-3 px-3 font-semibold text-right">Evidence Cov</th>
+                    <th class="py-3 px-3 font-semibold text-right">BBox Cov</th>
+                    <th class="py-3 px-3 font-semibold text-right">IoU</th>
+                    <th class="py-3 px-4 font-semibold text-right">Status</th>
+                  </tr>
+                </thead>
+                <tbody id="verificationTableBody" class="divide-y divide-slate-200 text-xs sm:text-sm font-mono">
+                  <!-- Populated via JS -->
+                </tbody>
+              </table>
+            </div>
+            <div id="verifEmptyState" class="hidden py-8 text-center text-sm text-slate-500">
+              No matching verification records found.
+            </div>
+          </div>
+        </section>
+
+        <!-- =================================================================== -->
+        <!-- TAB 4: VLM REPORT EVALUATION (EMERALD)                              -->
+        <!-- =================================================================== -->
+        <section id="tab-vlm" class="tab-panel space-y-6">
+          <!-- Full-Width 2-Column Charts Row -->
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+            <div class="dash-card rounded-2xl p-6 xl:col-span-5 border-t-4 border-t-emerald-500">
+              <div class="mb-4">
+                <h3 class="text-base font-bold text-slate-900">Mean Unverified Findings per Report</h3>
+                <p class="text-xs text-slate-500 mt-0.5">Grounded VLM reduces unverified claims by 68.0% vs Baseline</p>
+              </div>
+              <div class="relative h-[320px] w-full bg-white rounded-xl border border-slate-200 p-3">
+                <canvas id="chartVlmMean"></canvas>
+              </div>
+            </div>
+
+            <div class="dash-card rounded-2xl p-6 xl:col-span-7 border-t-4 border-t-emerald-500">
+              <div class="mb-4">
+                <h3 class="text-base font-bold text-slate-900">Image-by-Image Unverified Claims Audit (n=10)</h3>
+                <p class="text-xs text-slate-500 mt-0.5">Per-image comparison across Baseline, Grounded, and Strict_Grounded modes</p>
+              </div>
+              <div class="relative h-[320px] w-full bg-white rounded-xl border border-slate-200 p-3">
+                <canvas id="chartVlmPerImage"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <!-- Full-Width Quantitative VLM Report Evaluation Summary Table -->
+          <div class="dash-card rounded-2xl p-6">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+              <div>
+                <h3 class="text-base font-bold text-slate-900">Quantitative VLM Report Evaluation Summary</h3>
+                <p class="text-xs text-slate-500 mt-0.5">Qwen/Qwen2-VL-2B-Instruct audited across 30 generated reports (10 studies &times; 3 modes)</p>
+              </div>
+              <span class="text-xs font-mono text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full font-semibold self-start sm:self-auto">
+                Best: Grounded (-68.0%)
+              </span>
+            </div>
+            <div class="overflow-x-auto bg-white rounded-xl border border-slate-200">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
+                    <th class="py-3 px-4 font-semibold">Generation Mode</th>
+                    <th class="py-3 px-3 font-semibold text-center">Reports</th>
+                    <th class="py-3 px-3 font-semibold text-right">Mean Length (chars)</th>
+                    <th class="py-3 px-3 font-semibold text-right">Total Unverified</th>
+                    <th class="py-3 px-3 font-semibold text-right">Mean Unverified</th>
+                    <th class="py-3 px-3 font-semibold text-right">Median Unverified</th>
+                    <th class="py-3 px-3 font-semibold text-right">Zero-Unverified</th>
+                    <th class="py-3 px-4 font-semibold text-right">Reduction vs Baseline</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200 text-xs sm:text-sm font-mono">
+                  <tr class="hover:bg-slate-50 transition-colors">
+                    <td class="py-3.5 px-4 font-sans font-semibold text-rose-700">Baseline (Image-Only)</td>
+                    <td class="py-3.5 px-3 text-center text-slate-600">10</td>
+                    <td class="py-3.5 px-3 text-right text-slate-800">610.7</td>
+                    <td class="py-3.5 px-3 text-right text-rose-700 font-semibold">25</td>
+                    <td class="py-3.5 px-3 text-right text-rose-700 font-semibold">2.5</td>
+                    <td class="py-3.5 px-3 text-right text-slate-800">2.0</td>
+                    <td class="py-3.5 px-3 text-right text-slate-500">0/10 (0.0%)</td>
+                    <td class="py-3.5 px-4 text-right text-slate-500">0.0%</td>
+                  </tr>
+                  <tr class="bg-emerald-50/70 hover:bg-emerald-50 transition-colors">
+                    <td class="py-3.5 px-4 font-sans font-semibold text-emerald-800">Grounded (Evidence-Guided)</td>
+                    <td class="py-3.5 px-3 text-center text-slate-700">10</td>
+                    <td class="py-3.5 px-3 text-right text-slate-800">440.6</td>
+                    <td class="py-3.5 px-3 text-right text-emerald-700 font-bold">8</td>
+                    <td class="py-3.5 px-3 text-right text-emerald-700 font-bold">0.8</td>
+                    <td class="py-3.5 px-3 text-right text-slate-800">1.0</td>
+                    <td class="py-3.5 px-3 text-right text-emerald-700 font-bold">4/10 (40.0%)</td>
+                    <td class="py-3.5 px-4 text-right text-emerald-700 font-bold">-68.0%</td>
+                  </tr>
+                  <tr class="hover:bg-slate-50 transition-colors">
+                    <td class="py-3.5 px-4 font-sans font-semibold text-blue-700">Strict_Grounded</td>
+                    <td class="py-3.5 px-3 text-center text-slate-600">10</td>
+                    <td class="py-3.5 px-3 text-right text-slate-800">471.9</td>
+                    <td class="py-3.5 px-3 text-right text-blue-700 font-semibold">13</td>
+                    <td class="py-3.5 px-3 text-right text-blue-700 font-semibold">1.3</td>
+                    <td class="py-3.5 px-3 text-right text-slate-800">1.5</td>
+                    <td class="py-3.5 px-3 text-right text-blue-700 font-semibold">3/10 (30.0%)</td>
+                    <td class="py-3.5 px-4 text-right text-blue-700 font-semibold">-48.0%</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- =================================================================== -->
+        <!-- TAB 5: CASE STUDY & REPORT INSPECTOR (PURPLE)                       -->
+        <!-- =================================================================== -->
+        <section id="tab-casestudy" class="tab-panel space-y-6">
+
+          <!-- Interactive Grad-CAM Threshold Simulator (Full-Width 2-Column Card) -->
+          <div class="dash-card rounded-2xl p-6 border-t-4 border-t-purple-500">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-6">
+              <div>
+                <div class="flex items-center gap-2 mb-1">
+                  <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200">Interactive Simulator</span>
+                  <span class="text-xs font-mono text-slate-500">Case: 051132a778e61a86eb147c7c6f564dfe</span>
+                </div>
+                <h3 class="text-base font-bold text-slate-900">Grad-CAM Threshold Spatial Overlap Simulator &mdash; Aortic Enlargement</h3>
+              </div>
+              <div class="flex items-center gap-2 self-start sm:self-auto">
+                <span class="text-xs text-slate-500">Active Threshold:</span>
+                <span id="simThresholdDisplay" class="px-3 py-1 rounded-lg bg-purple-50 border border-purple-200 font-mono text-sm font-bold text-purple-700">0.3</span>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-center">
+              <!-- Left Column: Slider + Live Metrics -->
+              <div class="xl:col-span-7 space-y-5">
+                <div class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+                  <div class="flex justify-between text-xs font-mono text-slate-500 mb-3">
+                    <span>0.3 (Broad)</span>
+                    <span>0.4</span>
+                    <span>0.5</span>
+                    <span>0.6</span>
+                    <span>0.7</span>
+                    <span>0.8 (Strict)</span>
+                  </div>
+                  <input
+                    type="range"
+                    id="simSlider"
+                    min="0.3"
+                    max="0.8"
+                    step="0.1"
+                    value="0.3"
+                    class="sim-slider w-full"
+                  />
+                </div>
+
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+                  <div class="rounded-xl bg-white border border-slate-200 p-4 shadow-sm">
+                    <div class="text-[11px] uppercase text-slate-500 font-semibold">Evidence Pixels</div>
+                    <div id="simPixels" class="text-lg font-mono font-bold text-slate-900 mt-1">394,483</div>
+                    <div class="text-[11px] text-slate-400 mt-0.5">of 1,048,576 px</div>
+                  </div>
+                  <div class="rounded-xl bg-white border border-slate-200 p-4 shadow-sm">
+                    <div class="text-[11px] uppercase text-slate-500 font-semibold">Evidence Cov</div>
+                    <div id="simEvCov" class="text-lg font-mono font-bold text-cyan-700 mt-1">0.0469</div>
+                    <div class="text-[11px] text-slate-400 mt-0.5">Mask &cap; Box / Mask</div>
+                  </div>
+                  <div class="rounded-xl bg-white border border-slate-200 p-4 shadow-sm">
+                    <div class="text-[11px] uppercase text-slate-500 font-semibold">BBox Cov</div>
+                    <div id="simBBoxCov" class="text-lg font-mono font-bold text-emerald-700 mt-1">1.0000</div>
+                    <div class="text-[11px] text-slate-400 mt-0.5">Mask &cap; Box / Box</div>
+                  </div>
+                  <div class="rounded-xl bg-white border border-slate-200 p-4 shadow-sm">
+                    <div class="text-[11px] uppercase text-slate-500 font-semibold">IoU</div>
+                    <div id="simIoU" class="text-lg font-mono font-bold text-purple-700 mt-1">0.0469</div>
+                    <div class="text-[11px] text-slate-400 mt-0.5">Jaccard Index</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Right Column: Interactive SVG Anatomical Spatial Schematic -->
+              <div class="xl:col-span-5">
+                <div class="rounded-2xl bg-white border border-slate-200 p-4 flex flex-col items-center shadow-sm">
+                  <div class="w-full flex items-center justify-between text-[11px] text-slate-500 mb-2 px-1">
+                    <span class="font-medium">Anatomical Spatial Schematic</span>
+                    <span class="font-mono text-emerald-700 font-semibold">R8 / R9 / R10 BBoxes</span>
+                  </div>
+                  <svg viewBox="0 0 280 240" class="w-full max-w-[300px] h-auto rounded-xl bg-[#0f172a] border border-slate-300">
+                    <defs>
+                      <radialGradient id="gradCamBlob" cx="50%" cy="50%" r="50%">
+                        <stop offset="0%" stop-color="#f43f5e" stop-opacity="0.9" />
+                        <stop offset="50%" stop-color="#f59e0b" stop-opacity="0.6" />
+                        <stop offset="85%" stop-color="#8b5cf6" stop-opacity="0.28" />
+                        <stop offset="100%" stop-color="#06b6d4" stop-opacity="0.0" />
+                      </radialGradient>
+                    </defs>
+                    <!-- Left & Right Lung Silhouettes -->
+                    <path d="M118,38 C82,44 54,92 54,158 C54,192 76,204 114,194 C126,190 130,145 130,102 C130,62 127,36 118,38 Z" fill="#1e293b" opacity="0.85" />
+                    <path d="M162,38 C198,44 226,92 226,158 C226,192 204,204 166,194 C154,190 150,145 150,102 C150,62 153,36 162,38 Z" fill="#1e293b" opacity="0.85" />
+                    <!-- Mediastinum / Aortic Arch Outline -->
+                    <path d="M132,55 C140,46 150,48 152,65 L154,148 C145,156 135,156 128,148 Z" fill="#334155" opacity="0.55" />
+                    <!-- Dynamic Grad-CAM Heatmap Blob -->
+                    <circle id="simBlob" cx="144" cy="96" r="88" fill="url(#gradCamBlob)" style="transition: r 0.25s ease;" />
+                    <!-- 3 Radiologist Bounding Boxes (R8, R9, R10) -->
+                    <rect x="116" y="64" width="50" height="46" rx="3" fill="none" stroke="#10b981" stroke-width="2" stroke-dasharray="4 2" />
+                    <text x="119" y="74" fill="#34d399" font-size="8" font-family="JetBrains Mono, monospace" font-weight="700">R8</text>
+
+                    <rect x="122" y="70" width="46" height="42" rx="3" fill="none" stroke="#38bdf8" stroke-width="1.6" stroke-dasharray="3 2" />
+                    <text x="155" y="80" fill="#38bdf8" font-size="8" font-family="JetBrains Mono, monospace" font-weight="700">R9</text>
+
+                    <rect x="112" y="68" width="52" height="48" rx="3" fill="none" stroke="#fbbf24" stroke-width="1.4" stroke-dasharray="2 2" />
+                    <text x="115" y="112" fill="#fbbf24" font-size="8" font-family="JetBrains Mono, monospace" font-weight="700">R10</text>
+                  </svg>
+                  <p class="text-[11px] text-slate-600 mt-2.5 text-center">
+                    Peaks IoU at <span class="font-mono text-purple-700 font-semibold">0.5</span> (0.0812) while maintaining 100% BBox Coverage.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Full-Width 3-Column Side-by-Side Generated Report Comparison -->
+          <div class="dash-card rounded-2xl p-6">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-5 border-b border-slate-200">
+              <div>
+                <div class="flex items-center gap-2 mb-1">
+                  <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Supported Demo Case</span>
+                  <span class="text-xs font-mono text-slate-500">ID: 0853ab3a3dbadae1e6f28b933ddff809</span>
+                </div>
+                <h3 class="text-base font-bold text-slate-900">Side-by-Side Generated Report Comparison &mdash; Aortic Enlargement</h3>
+              </div>
+
+              <div class="grid grid-cols-3 gap-3 shrink-0">
+                <div class="rounded-xl bg-white border border-slate-200 px-3.5 py-2 text-center shadow-sm">
+                  <div class="text-[10px] text-slate-500 uppercase font-semibold">Prob</div>
+                  <div class="text-sm font-mono font-bold text-cyan-700">0.6148</div>
+                </div>
+                <div class="rounded-xl bg-white border border-slate-200 px-3.5 py-2 text-center shadow-sm">
+                  <div class="text-[10px] text-slate-500 uppercase font-semibold">BBox Cov</div>
+                  <div class="text-sm font-mono font-bold text-emerald-700">0.6609</div>
+                </div>
+                <div class="rounded-xl bg-white border border-slate-200 px-3.5 py-2 text-center shadow-sm">
+                  <div class="text-[10px] text-slate-500 uppercase font-semibold">IoU</div>
+                  <div class="text-sm font-mono font-bold text-purple-700">0.1356</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 mt-5">
+              <!-- Column 1: Image-Only Baseline VLM -->
+              <div class="rounded-2xl bg-white border border-rose-200 border-t-4 border-t-rose-500 p-5 flex flex-col justify-between shadow-sm">
+                <div>
+                  <div class="flex items-center justify-between gap-2 mb-3">
+                    <h4 class="text-sm font-bold text-rose-700">1. Image-Only Baseline VLM</h4>
+                    <span class="px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold bg-rose-50 text-rose-700 border border-rose-200">5 Unverified</span>
+                  </div>
+                  <div class="text-xs text-slate-700 leading-relaxed space-y-2.5 bg-slate-50 rounded-xl p-4 border border-slate-200">
+                    <p><strong class="text-slate-900">Findings:</strong> The chest radiograph demonstrates clear and well-expanded <span class="underline decoration-rose-500 text-rose-700 font-medium">lungs</span> bilaterally without focal consolidation or pleural effusion. The <span class="underline decoration-rose-500 text-rose-700 font-medium">heart</span> size is within normal limits. The <span class="underline decoration-rose-500 text-rose-700 font-medium">diaphragm</span> contours are smooth and sharp, and the visible thoracic <span class="underline decoration-rose-500 text-rose-700 font-medium">spine</span> is unremarkable.</p>
+                    <p><strong class="text-slate-900">Impression:</strong> <span class="underline decoration-rose-500 text-rose-700 font-medium">Normal chest radiograph</span> without acute cardiopulmonary abnormality.</p>
+                  </div>
+                </div>
+                <p class="text-xs text-rose-700 mt-3.5">
+                  <strong>Audit Issue:</strong> Misses ground-truth <em>Aortic enlargement</em> and hallucinates 5 unverified normal anatomical claims.
+                </p>
+              </div>
+
+              <!-- Column 2: Evidence-Guided VLM -->
+              <div class="rounded-2xl bg-white border border-emerald-200 border-t-4 border-t-emerald-500 p-5 flex flex-col justify-between shadow-sm">
+                <div>
+                  <div class="flex items-center justify-between gap-2 mb-3">
+                    <h4 class="text-sm font-bold text-emerald-700">2. Evidence-Guided VLM</h4>
+                    <span class="px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">0 Unverified</span>
+                  </div>
+                  <div class="text-xs text-slate-700 leading-relaxed space-y-2.5 bg-slate-50 rounded-xl p-4 border border-slate-200">
+                    <p><strong class="text-slate-900">Findings:</strong> Visual grounding evidence supports the presence of <span class="text-emerald-700 font-semibold">Aortic enlargement</span> localized to the upper mediastinal / aortic arch silhouette.</p>
+                    <p><strong class="text-slate-900">Impression:</strong> <span class="text-emerald-700 font-semibold">Aortic enlargement</span> identified and spatially verified via Grad-CAM overlap. No unverified findings are claimed.</p>
+                  </div>
+                </div>
+                <p class="text-xs text-emerald-700 mt-3.5">
+                  <strong>Audit Result:</strong> Explicitly reports <em>Aortic enlargement</em> in Findings and Impression with zero unverified claims.
+                </p>
+              </div>
+
+              <!-- Column 3: Evidence-Constrained Report -->
+              <div class="rounded-2xl bg-white border border-purple-200 border-t-4 border-t-purple-500 p-5 flex flex-col justify-between shadow-sm">
+                <div>
+                  <div class="flex items-center justify-between gap-2 mb-3">
+                    <h4 class="text-sm font-bold text-purple-700">3. Evidence-Constrained Report</h4>
+                    <span class="px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">0 Unverified</span>
+                  </div>
+                  <div class="text-xs text-slate-700 leading-relaxed space-y-2 bg-slate-50 rounded-xl p-4 border border-slate-200 font-mono">
+                    <p><span class="text-emerald-700 font-bold">Supported:</span> Aortic enlargement (Prob: 0.6148, BBox Cov: 0.6609, IoU: 0.1356)</p>
+                    <p><span class="text-amber-700 font-bold">Uncertain:</span> None</p>
+                    <p><span class="text-rose-700 font-bold">Unsupported:</span> None</p>
+                    <p class="text-[11px] text-slate-500 pt-2 border-t border-slate-200">Disclaimer: Experimental research output only; not intended for clinical diagnosis.</p>
+                  </div>
+                </div>
+                <p class="text-xs text-purple-700 mt-3.5">
+                  <strong>Audit Result:</strong> Structured research template enforces strict traceability across Supported, Uncertain, and Unsupported tiers.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Experimental Research Disclaimer Banner -->
+          <div class="rounded-2xl bg-amber-50 border border-amber-300 p-4 flex items-start gap-3.5">
+            <div class="shrink-0 w-6 h-6 rounded-full bg-amber-200 text-amber-900 flex items-center justify-center font-bold text-xs mt-0.5">!</div>
+            <div class="text-xs sm:text-sm text-amber-900 leading-relaxed">
+              <strong class="font-semibold">Experimental Research Disclaimer:</strong>
+              This interactive dashboard and all generated chest X-ray reports are strictly for academic research and methodological evaluation. Outputs from ResNet18, Grad-CAM, and Qwen2-VL-2B-Instruct are not clinically validated and must <strong>never</strong> be used for medical diagnosis or patient care.
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- ==================== JAVASCRIPT LOGIC ==================== -->
+  <script>
+    // =========================================================================
+    // 1. EXACT PROJECT DATASETS
+    // =========================================================================
+    const datasetClasses = [
+      { id: 14, name: 'No finding', full: 31818, sub500: 1041, maj: 349, weight: 0.43, prec: 0.78, rec: 0.85, f1: 0.81, sup: 33 },
+      { id: 0,  name: 'Aortic enlargement', full: 7162, sub500: 232, maj: 73, weight: 5.85, prec: 0.29, rec: 0.89, f1: 0.43, sup: 9 },
+      { id: 3,  name: 'Cardiomegaly', full: 5427, sub500: 175, maj: 59, weight: 7.47, prec: 0.20, rec: 1.00, f1: 0.33, sup: 7 },
+      { id: 11, name: 'Pleural thickening', full: 4842, sub500: 171, maj: 28, weight: 16.86, prec: 0.09, rec: 1.00, f1: 0.16, sup: 3 },
+      { id: 13, name: 'Pulmonary fibrosis', full: 4655, sub500: 143, maj: 35, weight: 13.29, prec: 0.17, rec: 0.33, f1: 0.22, sup: 3 },
+      { id: 8,  name: 'Nodule/Mass', full: 2580, sub500: 147, maj: 24, weight: 19.83, prec: 0.20, rec: 0.25, f1: 0.22, sup: 4 },
+      { id: 7,  name: 'Lung Opacity', full: 2483, sub500: 99, maj: 21, weight: 22.81, prec: 0.00, rec: 0.00, f1: 0.00, sup: 1 },
+      { id: 10, name: 'Pleural effusion', full: 2476, sub500: 59, maj: 13, weight: 37.46, prec: 0.06, rec: 1.00, f1: 0.12, sup: 2 },
+      { id: 9,  name: 'Other lesion', full: 2203, sub500: 72, maj: 14, weight: 34.71, prec: 0.00, rec: 0.00, f1: 0.00, sup: 1 },
+      { id: 6,  name: 'Infiltration', full: 1247, sub500: 41, maj: 9, weight: 54.56, prec: 0.00, rec: 0.00, f1: 0.00, sup: 2 },
+      { id: 5,  name: 'ILD', full: 1000, sub500: 32, maj: 4, weight: 124.00, prec: 0.00, rec: 0.00, f1: 0.00, sup: 0 },
+      { id: 2,  name: 'Calcification', full: 960, sub500: 30, maj: 4, weight: 124.00, prec: 0.00, rec: 0.00, f1: 0.00, sup: 0 },
+      { id: 4,  name: 'Consolidation', full: 556, sub500: 16, maj: 3, weight: 165.67, prec: 0.00, rec: 0.00, f1: 0.00, sup: 0 },
+      { id: 1,  name: 'Atelectasis', full: 279, sub500: 10, maj: 3, weight: 165.67, prec: 0.00, rec: 0.00, f1: 0.00, sup: 1 },
+      { id: 12, name: 'Pneumothorax', full: 226, sub500: 9, maj: 2, weight: 249.00, prec: 0.00, rec: 0.00, f1: 0.00, sup: 0 }
+    ];
+
+    const thresholdSensitivity = [
+      { t: '0.3', imgs: 20, prob: 0.5164, evCov: 0.0486, bboxCov: 0.1996, iou: 0.0436 },
+      { t: '0.4', imgs: 20, prob: 0.5164, evCov: 0.0506, bboxCov: 0.1585, iou: 0.0430 },
+      { t: '0.5', imgs: 20, prob: 0.5164, evCov: 0.0542, bboxCov: 0.1260, iou: 0.0417 },
+      { t: '0.6', imgs: 20, prob: 0.5164, evCov: 0.0608, bboxCov: 0.0936, iou: 0.0405 },
+      { t: '0.7', imgs: 20, prob: 0.5164, evCov: 0.0565, bboxCov: 0.0496, iou: 0.0278 },
+      { t: '0.8', imgs: 20, prob: 0.5164, evCov: 0.0514, bboxCov: 0.0208, iou: 0.0153 }
+    ];
+
+    const verificationCases = [
+      { id: '0853ab3a3dbadae1e6f28b933ddff809', finding: 'Aortic enlargement', prob: 0.6148, evCov: 0.1457, bboxCov: 0.6609, iou: 0.1356, status: 'Supported' },
+      { id: '038fc325ff4aa0a21c76d5dd7c740c89', finding: 'Pleural effusion', prob: 0.7621, evCov: 0.1391, bboxCov: 0.6708, iou: 0.1302, status: 'Supported' },
+      { id: '05c0c802db4f100de8e2a9fa4aa62d14', finding: 'Pleural effusion', prob: 0.6082, evCov: 0.1584, bboxCov: 0.5376, iou: 0.1394, status: 'Supported' },
+      { id: '04923676c5e29c25966fbd07fa12e2e8', finding: 'Aortic enlargement', prob: 0.4942, evCov: 0.2768, bboxCov: 0.6946, iou: 0.2467, status: 'Uncertain' },
+      { id: '03a6078c0c12fb076b50ae017e590e19', finding: 'Lung Opacity', prob: 0.6184, evCov: 0.0854, bboxCov: 0.6008, iou: 0.0808, status: 'Uncertain' },
+      { id: '03810755ae5721d65884360e3bccbf9b', finding: 'Aortic enlargement', prob: 0.6423, evCov: 0.0807, bboxCov: 0.4818, iou: 0.0742, status: 'Uncertain' },
+      { id: '010018c93ed33ae56ed048ee54867e46', finding: 'Aortic enlargement', prob: 0.4594, evCov: 0.0494, bboxCov: 0.1107, iou: 0.0354, status: 'Uncertain' },
+      { id: '0508d7ea85ba9be425657cc04c24a4f8', finding: 'Aortic enlargement', prob: 0.5837, evCov: 0.0206, bboxCov: 0.0551, iou: 0.0152, status: 'Uncertain' },
+      { id: '0162dad8330007f8f0daf43bcf4033f1', finding: 'Cardiomegaly', prob: 0.6928, evCov: 0.0106, bboxCov: 0.0608, iou: 0.0091, status: 'Uncertain' },
+      { id: '07db76e6cc063ce8bb90de18216e8ccf', finding: 'Aortic enlargement', prob: 0.6699, evCov: 0.0046, bboxCov: 0.1187, iou: 0.0044, status: 'Uncertain' },
+      { id: '0712b4f7b21e2a06eacece3cf35e3059', finding: 'Pulmonary fibrosis', prob: 0.5118, evCov: 0.0000, bboxCov: 0.0000, iou: 0.0000, status: 'Uncertain' },
+      { id: '0391d2388a2442f14d055d5089a747c6', finding: 'Cardiomegaly', prob: 0.4793, evCov: 0.0000, bboxCov: 0.0000, iou: 0.0000, status: 'Uncertain' },
+      { id: '02fe3eea41166a1d3eb75307a12c4a63', finding: 'Aortic enlargement', prob: 0.4558, evCov: 0.0000, bboxCov: 0.0000, iou: 0.0000, status: 'Uncertain' },
+      { id: '05721adb43ab7c061733568b274c006b', finding: 'Pleural thickening', prob: 0.4461, evCov: 0.0000, bboxCov: 0.0000, iou: 0.0000, status: 'Uncertain' },
+      { id: '01c2b9fcb0384c84648ed76c736552a8', finding: 'Aortic enlargement', prob: 0.4447, evCov: 0.0000, bboxCov: 0.0000, iou: 0.0000, status: 'Uncertain' },
+      { id: '07d004fabfd7246f9ed4283dd5237deb', finding: 'Lung Opacity', prob: 0.4399, evCov: 0.0000, bboxCov: 0.0000, iou: 0.0000, status: 'Uncertain' },
+      { id: '053700069ddf3c4f1f6c477a48337836', finding: 'Pulmonary fibrosis', prob: 0.4274, evCov: 0.0000, bboxCov: 0.0000, iou: 0.0000, status: 'Uncertain' },
+      { id: '0464251a01ee7eeedd2a537dafc82844', finding: 'Cardiomegaly', prob: 0.3586, evCov: 0.0000, bboxCov: 0.0000, iou: 0.0000, status: 'Unsupported' },
+      { id: '052cf8f6cb59da96df7386adf8d5f6a0', finding: 'Aortic enlargement', prob: 0.3196, evCov: 0.0000, bboxCov: 0.0000, iou: 0.0000, status: 'Unsupported' },
+      { id: '06f3c1a8441d61da08aac07558ab5f05', finding: 'Nodule/Mass', prob: 0.2983, evCov: 0.0000, bboxCov: 0.0000, iou: 0.0000, status: 'Unsupported' }
+    ];
+
+    const vlmPerImage = [
+      { id: '0162dad8', base: 2, grounded: 1, strict: 2 },
+      { id: '03810755', base: 3, grounded: 1, strict: 1 },
+      { id: '038fc325', base: 2, grounded: 0, strict: 0 },
+      { id: '03a6078c', base: 2, grounded: 1, strict: 3 },
+      { id: '0464251a', base: 3, grounded: 0, strict: 2 },
+      { id: '04923676', base: 3, grounded: 3, strict: 1 },
+      { id: '0508d7ea', base: 2, grounded: 1, strict: 0 },
+      { id: '0712b4f7', base: 1, grounded: 0, strict: 2 },
+      { id: '07db76e6', base: 2, grounded: 1, strict: 2 },
+      { id: '0853ab3a', base: 5, grounded: 0, strict: 0 }
+    ];
+
+    const simulatorData = {
+      '0.3': { px: 394483, evCov: 0.0469, bboxCov: 1.0000, iou: 0.0469, radius: 88 },
+      '0.4': { px: 292705, evCov: 0.0632, bboxCov: 1.0000, iou: 0.0632, radius: 76 },
+      '0.5': { px: 227599, evCov: 0.0812, bboxCov: 1.0000, iou: 0.0812, radius: 64 },
+      '0.6': { px: 171915, evCov: 0.0820, bboxCov: 0.7620, iou: 0.0799, radius: 52 },
+      '0.7': { px: 121187, evCov: 0.0663, bboxCov: 0.4347, iou: 0.0611, radius: 40 },
+      '0.8': { px: 67186,  evCov: 0.0270, bboxCov: 0.0982, iou: 0.0217, radius: 28 }
+    };
+
+    // =========================================================================
+    // 2. SIDEBAR NAVIGATION & MOBILE DRAWER
+    // =========================================================================
+    const sidebar = document.getElementById('sidebar');
+    const mobileBackdrop = document.getElementById('mobileBackdrop');
+    const openSidebarBtn = document.getElementById('openSidebarBtn');
+    const closeSidebarBtn = document.getElementById('closeSidebarBtn');
+    const navItems = document.querySelectorAll('.nav-item');
+    const tabPanels = document.querySelectorAll('.tab-panel');
+    const headerTabTitle = document.getElementById('headerTabTitle');
+    const headerTabSubtitle = document.getElementById('headerTabSubtitle');
+    const headerAccentBadge = document.getElementById('headerAccentBadge');
+    const chartInstances = {};
+
+    const badgeClasses = {
+      cyan: 'bg-cyan-50 text-cyan-700 border-cyan-200',
+      blue: 'bg-blue-50 text-blue-700 border-blue-200',
+      amber: 'bg-amber-50 text-amber-700 border-amber-200',
+      emerald: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+      purple: 'bg-purple-50 text-purple-700 border-purple-200'
+    };
+
+    function openDrawer() {
+      sidebar.classList.remove('-translate-x-full');
+      mobileBackdrop.classList.remove('hidden');
+    }
+    function closeDrawer() {
+      sidebar.classList.add('-translate-x-full');
+      mobileBackdrop.classList.add('hidden');
+    }
+
+    openSidebarBtn.addEventListener('click', openDrawer);
+    closeSidebarBtn.addEventListener('click', closeDrawer);
+    mobileBackdrop.addEventListener('click', closeDrawer);
+
+    navItems.forEach((btn, idx) => {
+      btn.addEventListener('click', () => {
+        const targetId = btn.getAttribute('data-tab');
+        const accent = btn.getAttribute('data-accent');
+        const hex = btn.getAttribute('data-hex');
+        const title = btn.getAttribute('data-title');
+        const subtitle = btn.getAttribute('data-subtitle');
+
+        // Update active nav item
+        navItems.forEach(item => {
+          item.classList.remove('active');
+          item.classList.add('text-slate-600');
+        });
+        btn.classList.add('active');
+        btn.classList.remove('text-slate-600');
+
+        // Update dynamic top accent strip & header
+        document.documentElement.style.setProperty('--active-accent', hex);
+        headerTabTitle.textContent = title;
+        headerTabSubtitle.textContent = subtitle;
+        headerAccentBadge.className = `hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold border ${badgeClasses[accent]}`;
+        headerAccentBadge.textContent = `SECTION 0${idx + 1}`;
+
+        // Switch panel
+        tabPanels.forEach(p => p.classList.remove('active'));
+        document.getElementById(targetId).classList.add('active');
+
+        // Close mobile drawer
+        closeDrawer();
+
+        // Resize charts cleanly
+        setTimeout(() => {
+          Object.values(chartInstances).forEach(ch => ch && ch.resize());
+        }, 60);
+      });
+    });
+
+    window.addEventListener('resize', () => {
+      Object.values(chartInstances).forEach(ch => ch && ch.resize());
+    });
+
+    // =========================================================================
+    // 3. POPULATE TABLES
+    // =========================================================================
+    function renderDatasetTable() {
+      const tbody = document.getElementById('datasetTableBody');
+      tbody.innerHTML = datasetClasses.map(c => {
+        const f1Color = c.f1 >= 0.4 ? 'text-emerald-700 font-bold' : c.f1 > 0 ? 'text-blue-700 font-semibold' : 'text-slate-400';
+        return `
+          <tr class="hover:bg-slate-50 transition-colors">
+            <td class="py-2.5 px-3 text-center text-slate-500">${c.id}</td>
+            <td class="py-2.5 px-3 font-sans font-medium text-slate-900">${c.name}</td>
+            <td class="py-2.5 px-3 text-right text-slate-700">${c.full.toLocaleString()}</td>
+            <td class="py-2.5 px-3 text-right text-slate-700">${c.sub500.toLocaleString()}</td>
+            <td class="py-2.5 px-3 text-right text-blue-700 font-semibold">${c.maj}</td>
+            <td class="py-2.5 px-3 text-right text-slate-500">${c.weight.toFixed(2)}</td>
+            <td class="py-2.5 px-3 text-right text-slate-800">${c.prec.toFixed(2)}</td>
+            <td class="py-2.5 px-3 text-right text-slate-800">${c.rec.toFixed(2)}</td>
+            <td class="py-2.5 px-3 text-right ${f1Color}">${c.f1.toFixed(2)}</td>
+            <td class="py-2.5 px-4 text-right text-slate-500">${c.sup}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderThresholdTable() {
+      const tbody = document.getElementById('thresholdTableBody');
+      tbody.innerHTML = thresholdSensitivity.map(row => `
+        <tr class="${row.t === '0.3' ? 'bg-amber-50' : 'hover:bg-slate-50'} transition-colors">
+          <td class="py-2.5 px-3 font-semibold ${row.t === '0.3' ? 'text-amber-800' : 'text-slate-800'}">${row.t}</td>
+          <td class="py-2.5 px-2 text-center text-slate-500">${row.imgs}</td>
+          <td class="py-2.5 px-2 text-right text-slate-700">${row.prob.toFixed(4)}</td>
+          <td class="py-2.5 px-2 text-right text-cyan-700 font-medium">${row.evCov.toFixed(4)}</td>
+          <td class="py-2.5 px-2 text-right text-emerald-700 font-medium">${row.bboxCov.toFixed(4)}</td>
+          <td class="py-2.5 px-3 text-right text-amber-700 font-semibold">${row.iou.toFixed(4)}</td>
+        </tr>
+      `).join('');
+    }
+
+    function getStatusBadge(status) {
+      if (status === 'Supported') {
+        return '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-sans font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Supported</span>';
+      }
+      if (status === 'Uncertain') {
+        return '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-sans font-semibold bg-amber-50 text-amber-700 border border-amber-200">Uncertain</span>';
+      }
+      return '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-sans font-semibold bg-rose-50 text-rose-700 border border-rose-200">Unsupported</span>';
+    }
+
+    function renderVerificationTable() {
+      const tbody = document.getElementById('verificationTableBody');
+      const emptyState = document.getElementById('verifEmptyState');
+      const statusFilter = document.getElementById('verifStatusSelect').value;
+      const query = document.getElementById('verifSearchInput').value.trim().toLowerCase();
+
+      const filtered = verificationCases.filter(item => {
+        const matchesStatus = statusFilter === 'All' || item.status === statusFilter;
+        const matchesQuery = !query || item.id.toLowerCase().includes(query) || item.finding.toLowerCase().includes(query);
+        return matchesStatus && matchesQuery;
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '';
+        emptyState.classList.remove('hidden');
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+      tbody.innerHTML = filtered.map(item => `
+        <tr class="hover:bg-slate-50 transition-colors">
+          <td class="py-2.5 px-4 text-slate-600 text-xs">${item.id}</td>
+          <td class="py-2.5 px-3 font-sans font-medium text-slate-900">${item.finding}</td>
+          <td class="py-2.5 px-3 text-right text-slate-800">${item.prob.toFixed(4)}</td>
+          <td class="py-2.5 px-3 text-right ${item.evCov >= 0.10 ? 'text-cyan-700 font-semibold' : 'text-slate-500'}">${item.evCov.toFixed(4)}</td>
+          <td class="py-2.5 px-3 text-right ${item.bboxCov >= 0.30 ? 'text-emerald-700 font-semibold' : 'text-slate-500'}">${item.bboxCov.toFixed(4)}</td>
+          <td class="py-2.5 px-3 text-right ${item.iou >= 0.05 ? 'text-amber-700 font-semibold' : 'text-slate-500'}">${item.iou.toFixed(4)}</td>
+          <td class="py-2.5 px-4 text-right">${getStatusBadge(item.status)}</td>
+        </tr>
+      `).join('');
+    }
+
+    document.getElementById('verifSearchInput').addEventListener('input', renderVerificationTable);
+    document.getElementById('verifStatusSelect').addEventListener('change', renderVerificationTable);
+
+    // =========================================================================
+    // 4. INTERACTIVE GRAD-CAM THRESHOLD SIMULATOR
+    // =========================================================================
+    document.getElementById('simSlider').addEventListener('input', (e) => {
+      const val = parseFloat(e.target.value).toFixed(1);
+      const data = simulatorData[val];
+      if (!data) return;
+
+      document.getElementById('simThresholdDisplay').textContent = val;
+      document.getElementById('simPixels').textContent = data.px.toLocaleString();
+      document.getElementById('simEvCov').textContent = data.evCov.toFixed(4);
+      document.getElementById('simBBoxCov').textContent = data.bboxCov.toFixed(4);
+      document.getElementById('simIoU').textContent = data.iou.toFixed(4);
+      document.getElementById('simBlob').setAttribute('r', data.radius);
+    });
+
+    // =========================================================================
+    // 5. CHART.JS LIGHT THEME INITIALIZATION
+    // =========================================================================
+    Chart.defaults.color = '#334155';
+    Chart.defaults.borderColor = '#e2e8f0';
+    Chart.defaults.font.family = "'Inter', system-ui, sans-serif";
+
+    const lightTooltip = {
+      backgroundColor: '#ffffff',
+      titleColor: '#0f172a',
+      bodyColor: '#334155',
+      borderColor: '#cbd5e1',
+      borderWidth: 1,
+      padding: 10
+    };
+
+    function initCharts() {
+      // Tab 2: Majority-Vote Class Distribution
+      chartInstances.classDist = new Chart(document.getElementById('chartClassDist').getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels: datasetClasses.map(c => c.name),
+          datasets: [{
+            label: 'Majority-Vote Images',
+            data: datasetClasses.map(c => c.maj),
+            backgroundColor: datasetClasses.map((_, i) => i === 0 ? '#06b6d4' : '#3b82f6'),
+            borderRadius: 4
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: lightTooltip
+          },
+          scales: {
+            x: { beginAtZero: true, grid: { color: '#e2e8f0' } },
+            y: { grid: { display: false }, ticks: { font: { size: 11 } } }
+          }
+        }
+      });
+
+      // Tab 2: ResNet18 Validation Performance by Active Class
+      const activeClasses = datasetClasses.filter(c => c.f1 > 0);
+      chartInstances.resnetMetrics = new Chart(document.getElementById('chartResnetMetrics').getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels: activeClasses.map(c => c.name),
+          datasets: [
+            { label: 'Precision', data: activeClasses.map(c => c.prec), backgroundColor: '#3b82f6', borderRadius: 4 },
+            { label: 'Recall', data: activeClasses.map(c => c.rec), backgroundColor: '#10b981', borderRadius: 4 },
+            { label: 'F1-Score', data: activeClasses.map(c => c.f1), backgroundColor: '#8b5cf6', borderRadius: 4 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'top', labels: { usePointStyle: true, boxWidth: 10 } },
+            tooltip: lightTooltip
+          },
+          scales: {
+            y: { beginAtZero: true, max: 1.05, grid: { color: '#e2e8f0' } },
+            x: { grid: { display: false }, ticks: { font: { size: 11 } } }
+          }
+        }
+      });
+
+      // Tab 3: Multi-Image Grad-CAM Threshold Sensitivity
+      chartInstances.thresh = new Chart(document.getElementById('chartThresholdSensitivity').getContext('2d'), {
+        type: 'line',
+        data: {
+          labels: thresholdSensitivity.map(d => d.t),
+          datasets: [
+            {
+              label: 'Mean BBox Coverage',
+              data: thresholdSensitivity.map(d => d.bboxCov),
+              borderColor: '#10b981',
+              backgroundColor: 'rgba(16, 185, 129, 0.12)',
+              fill: true,
+              tension: 0.3,
+              pointRadius: 4
+            },
+            {
+              label: 'Mean Evidence Coverage',
+              data: thresholdSensitivity.map(d => d.evCov),
+              borderColor: '#06b6d4',
+              tension: 0.3,
+              pointRadius: 4
+            },
+            {
+              label: 'Mean IoU',
+              data: thresholdSensitivity.map(d => d.iou),
+              borderColor: '#f59e0b',
+              tension: 0.3,
+              pointRadius: 4
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'top', labels: { usePointStyle: true, boxWidth: 10 } },
+            tooltip: lightTooltip
+          },
+          scales: {
+            y: { beginAtZero: true, max: 0.24, grid: { color: '#e2e8f0' } },
+            x: { title: { display: true, text: 'Grad-CAM Threshold', color: '#475569' }, grid: { display: false } }
+          }
+        }
+      });
+
+      // Tab 4: Mean Unverified Findings per Report
+      chartInstances.vlmMean = new Chart(document.getElementById('chartVlmMean').getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels: ['Baseline', 'Grounded', 'Strict_Grounded'],
+          datasets: [{
+            label: 'Mean Unverified Findings',
+            data: [2.5, 0.8, 1.3],
+            backgroundColor: ['#f43f5e', '#10b981', '#3b82f6'],
+            borderRadius: 8,
+            barPercentage: 0.55
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: lightTooltip
+          },
+          scales: {
+            y: { beginAtZero: true, max: 3.0, grid: { color: '#e2e8f0' } },
+            x: { grid: { display: false } }
+          }
+        }
+      });
+
+      // Tab 4: Image-by-Image Unverified Claims Audit
+      chartInstances.vlmImg = new Chart(document.getElementById('chartVlmPerImage').getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels: vlmPerImage.map(d => d.id),
+          datasets: [
+            { label: 'Baseline', data: vlmPerImage.map(d => d.base), backgroundColor: '#f43f5e', borderRadius: 4 },
+            { label: 'Grounded', data: vlmPerImage.map(d => d.grounded), backgroundColor: '#10b981', borderRadius: 4 },
+            { label: 'Strict_Grounded', data: vlmPerImage.map(d => d.strict), backgroundColor: '#3b82f6', borderRadius: 4 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'top', labels: { usePointStyle: true, boxWidth: 10 } },
+            tooltip: lightTooltip
+          },
+          scales: {
+            y: { beginAtZero: true, max: 5.5, ticks: { stepSize: 1 }, grid: { color: '#e2e8f0' } },
+            x: { grid: { display: false }, ticks: { font: { family: "'JetBrains Mono', monospace", size: 10 } } }
+          }
+        }
+      });
+    }
+
+    // Initialize dashboard on DOM ready
+    window.addEventListener('DOMContentLoaded', () => {
+      renderDatasetTable();
+      renderThresholdTable();
+      renderVerificationTable();
+      initCharts();
+    });
+  </script>
+</body>
+</html>
